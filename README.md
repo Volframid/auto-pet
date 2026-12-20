@@ -16,6 +16,8 @@ Automation pauses during loading, death, mounting and contracts, and stops clean
 
 Optional feeding uses the active pet's reported maximum energy, sends one food item per attempt and stays paused during combat. Existing food choices and thresholds are retained.
 
+Feeding now checks the active companion’s latest energy when combat ends. It still respects feeding settings, food availability and cooldowns.
+
 ## Commands
 
 | Command | Action |

@@ -138,15 +138,31 @@ module.exports=function PetCompanion(mod){
   pet.cooldownUntil=Date.now()+e.cooltime;save();if(ready)schedule(1);
  });
  hook('S_UPDATE_SERVANT_INFO',1,e=>{
-  if(!mod.settings.autoFeed||!mod.settings.enabled||!profile()?.enabled||!active||id(e.dbid)!==active.dbid||!allowed()||mod.game.me.inCombat||!loc||Date.now()-lastFeed<30000)return;
-  if(!(active.energyMax>0)||!Number.isFinite(e.energy)||e.energy/active.energyMax*100>mod.settings.feedWhenBelow)return;
+  if(!active||id(e.dbid)!==active.dbid)return;
+  active.deferredEnergy=null;
+  if(!Number.isFinite(e.energy)||e.energy<0)return;
+  if(mod.game.me.inCombat){
+   if(mod.settings.autoFeed&&mod.settings.enabled&&profile()?.enabled&&mod.game.me.alive!==false)active.deferredEnergy=e.energy;
+   return;
+  }
+  feed(e.energy);
+ });
+ listen(mod.game.me,'leave_combat',()=>{
+  if(active?.deferredEnergy==null)return;
+  const energy=active.deferredEnergy;
+  active.deferredEnergy=null;
+  feed(energy);
+ });
+ function feed(energy){
+  if(!mod.settings.autoFeed||!mod.settings.enabled||!profile()?.enabled||!active||!allowed()||mod.game.me.inCombat||!loc||Date.now()-lastFeed<30000)return;
+  if(!(active.energyMax>0)||energy/active.energyMax*100>mod.settings.feedWhenBelow)return;
   for(const food of mod.settings.petFood){const item=mod.game.inventory.findInBagOrPockets(food.id);if(!item)continue;
    lastFeed=Date.now();mod.send('C_USE_ITEM',3,{gameId:owner,id:item.id,dbid:item.dbid,target:0n,amount:1,dest:{x:0,y:0,z:0},loc:{...loc},w,unk1:0,unk2:0,unk3:0,unk4:true});feedWarned=false;return;}
   if(!feedWarned){feedWarned=true;message('No configured pet food was found.');}
- });
+ }
  listen(mod.game,'enter_game',()=>{online=true;schedule(1500);});
  listen(mod.game,'leave_game',()=>{online=false;reset();buffs.clear();key=null;owner=null;});
- listen(mod.game.me,'die',()=>{stop();pending=null;recentUse=null;recover=true;});
+ listen(mod.game.me,'die',()=>{if(active)active.deferredEnergy=null;stop();pending=null;recentUse=null;recover=true;});
  listen(mod.game.me,'resurrect',()=>{want=true;attempts=0;schedule(1500);});
  mod.command.add('pet',(...args)=>{
   const command=(args[0]||'status').toLowerCase(),p=profile();
