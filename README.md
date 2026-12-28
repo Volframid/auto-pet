@@ -2,7 +2,7 @@
 
 Automatic pet care by CEM for TERA Toolbox. Install in the `auto-pet` folder; the command is `pet`.
 
-Summon your preferred pet and use its buff once. The module remembers that pet and its buff automatically. Every character has a separate profile, identified by server and character ID. Different characters can use different pets without mixing their settings. Renaming a character does not erase its profile.
+Summon your preferred pet and use its buff once. The module remembers that pet and its buff automatically. Profiles include the connected realm, login IDs and character name to separate live and test characters even when their IDs match. Previous shared records are retained. The module checks your pet list before importing a previous selection. If the choice is ambiguous or you renamed your character, summon your preferred pet once.
 
 On subsequent logins, the saved pet is summoned automatically. If its learned buff is missing and its real cooldown is ready, it is used as soon as the character and pet are ready, without waiting for an old saved refresh deadline. If cooldown remains, recovery runs when that cooldown ends. A restored buff is recognized and keeps the existing refresh schedule.
 

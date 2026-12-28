@@ -1,9 +1,9 @@
 {
   "files": {
     ".gitignore": "212f26cbbf9ee4744e73b7aa584271bcafca95edf7de1334aaed8b77b4441b15",
-    "README.md": "232a5b289fbd457f18eddc03b4f60b43b12a30bdb03cbc7caaee50483c784877",
-    "index.js": "900265256f49131cb5b2768f31433b4d4bf73ed44d99e7c2c7fd2ce1c6221ccc",
-    "module.json": "d7bb50fe757594076a16b544471a45d126a320cf8729a786b81cdca20a1b3476",
+    "README.md": "3ad60060a766443c77d515597dc5f24f68b740594e1fa3dec27fef5841eed075",
+    "index.js": "cf866d1ce84d9935d22bf7f22af2ba86e07f451804fbefadf386ef7ebe11b6d8",
+    "module.json": "b17e8b2caa53eeee1a6d8d02f8ffa37648010ab2c87c6c6ae8e5c2b8047bdb60",
     "settings_migrator.js": "173b8cb557ef31205a76e8628dc829d845dcc392365479f04fb1c30f7154a95f",
     "defs/C_REQUEST_SPAWN_SERVANT.1.def": "bf34f8f2287f84ad6f67245f31da6934397d81f03db9c8878e4d3ead89a6c83e",
     "defs/C_REQUEST_SPAWN_SERVANT.2.def": "c1c88815d0c97233193ba0d03f11b64bc43aff04cf940931c90e538b1a46b5f5",

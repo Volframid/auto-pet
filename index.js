@@ -9,14 +9,37 @@ module.exports=function PetCompanion(mod){
   const [packet,v]=name.split('.');mod.dispatch.addDefinition(packet,Number(v),path.join(__dirname,'defs',name+'.def'));
  }
  const normalized=migrate(4,4,mod.settings);for(const k of Object.keys(mod.settings))delete mod.settings[k];Object.assign(mod.settings,normalized);mod.game.initialize('inventory');
- const version=mod.majorPatchVersion>=100?2:1,hooks=[],listeners=[],roster=new Set(),buffs=new Map();
+ const version=mod.majorPatchVersion>=100?2:1,hooks=[],listeners=[],roster=new Map(),buffs=new Map();
  let key=null,owner=null,active=null,loc=null,w=0,ready=false,online=false,closed=false,timer=null,epoch=0;
  let want=true,attempts=0,choice=null,sending=false,pending=null,failures=0,lastFeed=-Infinity,feedWarned=false,rosterSeen=false;
  let recentUse=null,retryAfter=0,recover=true,loginCooldown=null;
  const profile=()=>key&&mod.settings.profiles[key];
  const selected=()=>{const p=profile();return p&&p.pets[p.lastPet];};
  const current=()=>{const p=profile();return active&&p&&p.pets[active.dbid];};
- const message=text=>mod.command.message('[Pet Companion] '+text);
+ const message=text=>mod.command.message(text);
+ let legacy=null,waitingForRoster=false;
+ function owns(pet){
+  return !!pet&&roster.has(pet.dbid)&&(!roster.get(pet.dbid)||roster.get(pet.dbid)===pet.id);
+ }
+ function updateRoster(servants){
+  if(!Array.isArray(servants))return;
+  roster.clear();rosterSeen=true;
+  for(const pet of servants){const db=id(pet.dbid);if(db)roster.set(db,Number(pet.id));}
+  const p=profile();
+  // The old shared pointer may belong to the other realm. Only recover owned pets.
+  if(legacy&&roster.size){
+   const matches=Object.keys(legacy.pets).filter(db=>owns(legacy.pets[db]));
+   for(const db of matches){
+    const pet=legacy.pets[db];
+    if(!p.pets[db])p.pets[db]={...pet,buffIds:[...pet.buffIds]};
+   }
+   if(!p.lastPet&&!active&&!choice){
+    if(matches.length===1)p.lastPet=matches[0];
+    else if(String(legacy.name||'').toLowerCase()===p.name.toLowerCase()&&matches.includes(legacy.lastPet))p.lastPet=legacy.lastPet;
+   }
+   if(p.lastPet)legacy=null;
+  }
+ }
  const hook=(...args)=>hooks.push(mod.hook(...args));
  const listen=(emitter,name,fn)=>{emitter.on(name,fn);listeners.push([emitter,name,fn]);};
  function save(){try{mod.saveSettings();}catch(e){mod.error('Pet profile could not be saved: '+e.message);}}
@@ -67,7 +90,7 @@ module.exports=function PetCompanion(mod){
   if(choice){const remaining=REPLY-(Date.now()-choice.at);if(remaining>0){schedule(remaining);return;}choice=null;}
   if(!active){
    const pet=selected();if(!want||!pet)return;
-   if(rosterSeen&&!roster.has(pet.dbid)){want=false;message('Saved pet is unavailable on this character. Summon another pet to update the profile.');return;}
+   if(rosterSeen&&!owns(pet)){want=false;waitingForRoster=true;if(roster.size)message('Saved pet is unavailable on this character. Summon another pet to update the profile.');return;}
    if(attempts>=3){want=false;message('Summon not confirmed. Retries paused until the next area/login.');return;}
    const unique=BigInt(pet.dbid);if(unique>0xffffffffn){want=false;message('Pet ID exceeds the installed summon protocol; request skipped.');return;}
    attempts++;send('C_REQUEST_SPAWN_SERVANT',{counter:0,unk:0,unk1:0,servantId:pet.id,uniqueId:Number(BigInt.asIntN(32,unique))});schedule(1500);return;
@@ -89,17 +112,33 @@ module.exports=function PetCompanion(mod){
   schedule(pending?REPLY:sent?1:Math.max(1,retryAfter-Date.now()));
  }
  hook('S_LOGIN',14,e=>{
-  reset();buffs.clear();online=true;owner=e.gameId;key=e.serverId+':'+e.playerId;roster.clear();rosterSeen=Array.isArray(e.servants);
-  for(const pet of e.servants||[]){const db=id(pet.dbid);if(db)roster.add(db);}
-  if(!mod.settings.profiles[key])mod.settings.profiles[key]={name:e.name||'',enabled:true,lastPet:null,pets:{}};
-  profile().name=e.name||profile().name;want=true;
+  reset();buffs.clear();online=true;owner=e.gameId;
+  roster.clear();rosterSeen=false;waitingForRoster=false;
+  const base=e.serverId+':'+e.playerId,name=String(e.name||'').trim();
+  const route=mod.serverId??e.serverId,realm=mod.serverList?.[route]?.name;
+  const scope=!realm?'unknown':/\b(test|pts)\b/i.test(realm)?'test':'live';
+  key=JSON.stringify([scope,String(route),base,name.toLowerCase()]);
+  const profiles=mod.settings.profiles;
+  legacy=profiles[base]||null;
+  if(!profiles[key])profiles[key]={name,enabled:legacy?.enabled!==false,lastPet:null,pets:{}};
+  if(profile().lastPet)legacy=null;
+  updateRoster(e.servants);want=true;
   if(profile().lastPet)loginCooldown={key,dbid:profile().lastPet,until:Date.now()+15000};save();
  });
  const realBuff={filter:{fake:false,modified:null,silenced:null}};
  hook('S_ABNORMALITY_BEGIN',mod.majorPatchVersion<=106?4:5,realBuff,e=>watchBuff(e,false));
  hook('S_ABNORMALITY_REFRESH',2,realBuff,e=>watchBuff(e,false));
  hook('S_ABNORMALITY_END',1,realBuff,e=>watchBuff(e,true));
- hook('S_REQUEST_SERVANT_INFO_LIST',mod.majorPatchVersion>=95?4:3,e=>{if(!key)return;roster.clear();rosterSeen=true;for(const pet of e.servants||[]){const db=id(pet.dbid);if(db)roster.add(db);}});
+ hook('S_REQUEST_SERVANT_INFO_LIST',mod.majorPatchVersion>=95?4:3,e=>{
+  if(!key||!Array.isArray(e.servants))return;
+  const before=profile().lastPet;
+  updateRoster(e.servants);
+  const learned=!before&&profile().lastPet;
+  if(learned){loginCooldown={key,dbid:profile().lastPet,until:Date.now()+15000};save();}
+  if((learned||waitingForRoster)&&!active&&!choice&&owns(selected())){
+   waitingForRoster=false;want=true;if(ready)schedule(1);
+  }
+ });
  hook('S_SPAWN_ME',3,e=>{loc=position(e.loc);if(Number.isFinite(e.w))w=e.w;ready=true;schedule(1500);});
  hook('C_PLAYER_LOCATION',5,e=>{loc=position(e.loc)||loc;if(Number.isFinite(e.w))w=e.w;});
  hook('S_LOAD_TOPO',3,()=>{reset();want=true;});
@@ -115,7 +154,7 @@ module.exports=function PetCompanion(mod){
   active={dbid:db,id:Number(e.id),gameId:e.gameId,energyMax:Number(e.energyMax)};
   const p=profile();if(!p.pets[db])p.pets[db]={dbid:db,id:Number(e.id),name:e.name||'',skill:null,buffIds:[],lastUsedAt:0,nextBuffAt:0,cooldownUntil:0};
   Object.assign(p.pets[db],{id:Number(e.id),name:e.name||p.pets[db].name});
-  if(!choice||choice.dbid===db){p.lastPet=db;choice=null;save();schedule(1500);}else schedule(REPLY);
+  if(!choice||choice.dbid===db){p.lastPet=db;legacy=null;waitingForRoster=false;choice=null;save();schedule(1500);}else schedule(REPLY);
  });
  hook('S_REQUEST_DESPAWN_SERVANT',1,e=>{if(!active||e.gameId!==active.gameId)return;epoch++;stop();active=null;pending=null;recentUse=null;loginCooldown=null;failures=0;want=false;});
  hook('C_START_SERVANT_ACTIVE_SKILL',version,{filter:{fake:false}},e=>{
